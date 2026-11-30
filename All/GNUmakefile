@@ -131,6 +131,12 @@ ifeq ($(findstring mac-x86-64,$(OS))$(findstring aix,$(OS))$(findstring solaris,
     SAMPLES += DocumentConversion/ConvertWordToPDF
 endif
 
+# The TagProcessor plugin ships for Windows x86_64 and ARM64, Linux x86_64,
+# Linux ARM, and macOS ARM: on the Unix side, the same variants as WebToPDF.
+ifeq ($(findstring mac-x86-64,$(OS))$(findstring aix,$(OS))$(findstring solaris,$(OS)),)
+    SAMPLES += Accessibility/AutotagDocument
+endif
+
 PATH_TO_FORMS = ../Forms
 ifneq ("$(wildcard $(PATH_TO_FORMS))","")
 SAMPLES += Forms/ConvertXFAToAcroForms

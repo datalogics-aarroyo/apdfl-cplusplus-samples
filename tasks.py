@@ -94,9 +94,18 @@ def bootstrap(ctx, dlproject=None, config=None, update=False, options=None, conf
     )
     ignore_office_to_pdf = () if office_to_pdf_supported else ('ConvertWordToPDF',)
 
+    # The TagProcessor plugin ships for 64-bit Windows (x64 + ARM64), 64-bit
+    # Linux (x86_64 + ARM), and macOS ARM.  The Accessibility samples need
+    # the plugin, so the category stays out everywhere else.
+    tagprocessor_supported = build_64_bit and profset.os in (
+        'windows', 'winARM', 'i80386linux', 'armv8linux', 'armv8mac',
+    )
+    ignore_tagprocessor = () if tagprocessor_supported else ('Accessibility',)
+
     spat = shutil.ignore_patterns(
         'build', '.*', 'conan*', 'tasks', 'utils', 'python-env-*',
-        igpat, igwinARM, igforms, *ignore_webtopdf, *ignore_office_to_pdf)
+        igpat, igwinARM, igforms, *ignore_webtopdf, *ignore_office_to_pdf,
+        *ignore_tagprocessor)
     sdir = os.path.join('build', 'CPlusPlus', 'Sample_Source')
     noerr_mkdir(sdir)
     shutil.copytree('.', sdir, ignore=spat, dirs_exist_ok=True)

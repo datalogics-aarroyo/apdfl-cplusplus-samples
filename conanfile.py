@@ -55,6 +55,15 @@ class Pdfl18installerConan(ConanFile):
         return (os_ == "Windows" and arch in ("x86_64", "x86")) or \
                (os_ == "Linux"   and arch in ("x86_64", "armv8"))
 
+    def _tagprocessor_supported(self):
+        # The TagProcessor plugin is published for Windows (x86_64 + ARM64),
+        # Linux (x86_64 + ARM), and macOS ARM.
+        os_ = str(self.settings.os)
+        arch = str(self.settings.arch)
+        return (os_ == "Windows" and arch in ("x86_64", "armv8")) or \
+               (os_ == "Linux"   and arch in ("x86_64", "armv8")) or \
+               (os_ == "Macos"   and arch == "armv8")
+
     def _ocr_supported(self):
         # Mirrors ocr_unsupported_platforms in the APDFL tree: the
         # apdfl-ocrengine package is published for every platform except
@@ -77,10 +86,19 @@ class Pdfl18installerConan(ConanFile):
             self.requires(self._requirements['apdfl-ocrengine'])
         self.requires(self._requirements['apdfl-resources'])
         self.requires(self._requirements['apdfl-sample-input'])
+        # The onnxruntime linked into TagProcessor accepts only nlohmann_json
+        # below 3.12, and WebToPDF pins 3.12.0.
+        if self._webtopdf_supported() and self._tagprocessor_supported():
+            self.requires("nlohmann_json/3.12.0", override=True)
         if self._webtopdf_supported():
             self.requires(self._requirements['webtopdf'])
         if self._office_to_pdf_supported():
             self.requires(self._requirements['office-to-pdf-sdk'])
+        if self._tagprocessor_supported():
+            self.requires(self._requirements['tagprocessor'])
+            # Must follow tagprocessor: Conan then resolves the range to the
+            # version docling pins, where a newer version would conflict.
+            self.requires(self._requirements['docling-models'])
         if self._pdf_to_office_supported():
             self.requires(self._requirements['pdf-to-office-support'])
         self.requires(self._requirements['installer-resources'])
@@ -189,6 +207,29 @@ class Pdfl18installerConan(ConanFile):
         copy(self, "*OfficeToPDF.ppi/*", src=office_pkg.cpp_info.libdirs[0],
              dst=destination)
 
+    def copy_tagprocessor(self, destination):
+        # The tagprocessor package installs its public headers under
+        # include/tagprocessor/.  AutotagDocument includes them flat.
+        tagprocessor_pkg = self.dependencies["tagprocessor"]
+        copy(self, "*.h", src=os.path.join(tagprocessor_pkg.package_folder, "include", "tagprocessor"),
+             dst="CPlusPlus/Include/Headers", keep_path=False)
+
+        # The plugin is a file in bin/ on Windows, a symlink chain in lib/ on
+        # Linux, and a bundle directory in lib/ on macOS, as OfficeToPDF is.
+        copy(self, "DL210TagProcessor.ppi", src=tagprocessor_pkg.cpp_info.bindir,
+             dst=destination, keep_path=False)
+        if self.settings.os == "Linux":
+            copy(self, "DL210TagProcessor.ppi*", src=tagprocessor_pkg.cpp_info.libdirs[0],
+                 dst=destination, keep_path=False)
+        copy(self, "DL210TagProcessor.ppi/*", src=tagprocessor_pkg.cpp_info.libdirs[0],
+             dst=destination)
+
+        # The plugin reads its layout and table-structure models from
+        # Resources/models.
+        models_pkg = self.dependencies["docling-models"]
+        copy(self, "*", src=os.path.join(models_pkg.package_folder, "res"),
+             dst="Resources/models")
+
     def copy_pdf_to_office(self, destination):
         # APDFL loads the PDF-to-Office library by file name at run time, so
         # it must sit next to the APDFL binaries: on Windows beside the
@@ -237,6 +278,8 @@ class Pdfl18installerConan(ConanFile):
             self.copy_webtopdf(destination='CPlusPlus/Binaries')
         if self._office_to_pdf_supported():
             self.copy_office_to_pdf(destination='CPlusPlus/Binaries')
+        if self._tagprocessor_supported():
+            self.copy_tagprocessor(destination='CPlusPlus/Binaries')
         if self._pdf_to_office_supported():
             self.copy_pdf_to_office(destination='CPlusPlus/Binaries')
 
